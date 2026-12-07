@@ -8,10 +8,10 @@ using Repository.Interface;
 using Service;
 using Service.Interface;
 using System.Security.Claims;
+using Microsoft.Extensions.Configuration;
 
 namespace RecurVison_API.Controllers
 {
-    //[Authorize(AuthenticationSchemes = "CookieAuth")]
     [Route("api/[controller]")]
     [ApiController]
     public class SubscriptionController : ControllerBase
@@ -19,17 +19,22 @@ namespace RecurVison_API.Controllers
         private readonly ISubscriptionPaymentService _subscriptionService;
         private readonly IUnitOfWork _unitOfWork;
         private readonly PayOS _payOS;
+        private readonly IConfiguration _configuration;
 
         public SubscriptionController(
             ISubscriptionPaymentService subscriptionService,
             IUnitOfWork unitOfWork,
-            PayOS payOS)
+            PayOS payOS,
+            IConfiguration configuration)
         {
             _subscriptionService = subscriptionService;
             _unitOfWork = unitOfWork;
             _payOS = payOS;
+            _configuration = configuration;
         }
+
         [HttpPost("create-payment")]
+        [Authorize]
         public async Task<IActionResult> CreateSubscriptionPayment(int planId)
         {
             var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -42,8 +47,8 @@ namespace RecurVison_API.Controllers
                 PlanId = planId,
                 UserId = userId,
                 Description = "",
-                ReturnUrl = "https://recruvision.io.vn/user/pricing",
-                CancelUrl = "https://recruvision.io.vn/user/pricing",
+                ReturnUrl = $"{_configuration["Payments:FrontendBaseUrl"]?.TrimEnd('/')}/user/pricing",
+                CancelUrl = $"{_configuration["Payments:FrontendBaseUrl"]?.TrimEnd('/')}/user/pricing",
             };
             var result = await _subscriptionService.CreateSubscriptionPaymentAsync(request);
 
@@ -56,6 +61,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpPost("webhook")]
+        [AllowAnonymous]
         public async Task<IActionResult> PaymentWebhook([FromBody] WebhookType body)
         {
             try
@@ -80,7 +86,9 @@ namespace RecurVison_API.Controllers
                 return Ok(new { success = false, error = ex.Message });
             }
         }
+
         [HttpGet("user/active")]
+        [Authorize]
         public async Task<IActionResult> GetUserActiveSubscription()
         {
             var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -97,6 +105,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("user/history")]
+        [Authorize]
         public async Task<IActionResult> GetUserSubscriptionHistory()
         {
             var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -107,8 +116,13 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpPost("{subscriptionId}/cancel")]
+        [Authorize]
         public async Task<IActionResult> CancelSubscription(int subscriptionId)
         {
+            var accessResult = await CheckSubscriptionAccessAsync(subscriptionId);
+            if (accessResult != null)
+                return accessResult;
+
             var result = await _subscriptionService.CancelSubscriptionAsync(subscriptionId);
 
             if (result)
@@ -120,8 +134,13 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpPost("{subscriptionId}/renew")]
+        [Authorize]
         public async Task<IActionResult> RenewSubscription(int subscriptionId)
         {
+            var accessResult = await CheckSubscriptionAccessAsync(subscriptionId);
+            if (accessResult != null)
+                return accessResult;
+
             var result = await _subscriptionService.RenewSubscriptionAsync(subscriptionId);
 
             if (result)
@@ -133,6 +152,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("plans")]
+        [AllowAnonymous]
         public async Task<IActionResult> GetActiveSubscriptionPlans()
         {
             var plans = await _unitOfWork.SubscriptionPlanRepository.GetActivePlansAsync();
@@ -140,6 +160,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("plans/{planId}")]
+        [AllowAnonymous]
         public async Task<IActionResult> GetSubscriptionPlan(int planId)
         {
             var plan = await _unitOfWork.SubscriptionPlanRepository.GetByIdAsync(planId);
@@ -153,6 +174,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("plans/search")]
+        [AllowAnonymous]
         public async Task<IActionResult> SearchSubscriptionPlans([FromQuery] string searchTerm)
         {
             if (string.IsNullOrWhiteSpace(searchTerm))
@@ -165,10 +187,27 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("expiring")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetExpiringSubscriptions([FromQuery] int days = 7)
         {
             var subscriptions = await _subscriptionService.GetExpiringSubscriptionsAsync(days);
             return Ok(subscriptions);
+        }
+
+        private async Task<IActionResult?> CheckSubscriptionAccessAsync(int subscriptionId)
+        {
+            var subscription = await _unitOfWork.UserSubscriptionRepository.GetByIdAsync(subscriptionId);
+            if (subscription == null)
+                return NotFound();
+
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (User.IsInRole("Admin") ||
+                (int.TryParse(userIdClaim, out var userId) && subscription.UserId == userId))
+            {
+                return null;
+            }
+
+            return Forbid();
         }
     }
 }

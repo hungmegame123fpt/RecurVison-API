@@ -9,6 +9,7 @@ namespace RecurVison_API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class SubscriptionPlansController : ControllerBase
     {
         private readonly ISubscriptionPlanService _planService;
@@ -25,6 +26,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get all subscription plans
         /// </summary>
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetAllPlans()
         {
@@ -43,6 +45,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get active subscription plans only
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("active")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetActivePlans()
         {
@@ -61,6 +64,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get subscription plan by ID
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("{id:int}")]
         public async Task<ActionResult<SubscriptionPlanDto>> GetPlanById(int id)
         {
@@ -83,6 +87,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get subscription plan by name
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("name/{planName}")]
         public async Task<ActionResult<SubscriptionPlanDto>> GetPlanByName(string planName)
         {
@@ -105,6 +110,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get subscription plans by user type
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("user-type/{userType}")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetPlansByUserType(string userType)
         {
@@ -123,6 +129,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get subscription plans by billing cycle
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("billing-cycle/{billingCycle}")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetPlansByBillingCycle(string billingCycle)
         {
@@ -141,6 +148,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get subscription plans by price range
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("price-range")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetPlansByPriceRange(
             [FromQuery] decimal minPrice,
@@ -165,6 +173,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Search subscription plans
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("search")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> SearchPlans([FromQuery] string searchTerm)
         {
@@ -183,6 +192,7 @@ namespace RecurVison_API.Controllers
         /// <summary>
         /// Get filtered subscription plans
         /// </summary>
+        [AllowAnonymous]
         [HttpPost("filter")]
         public async Task<ActionResult<IEnumerable<SubscriptionPlanDto>>> GetFilteredPlans([FromBody] PlanFilterDto filter)
         {
@@ -202,7 +212,6 @@ namespace RecurVison_API.Controllers
         /// Create a new subscription plan
         /// </summary>
         [HttpPost]
-        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<SubscriptionPlanDto>> CreatePlan([FromBody] CreateSubscriptionPlanDto createDto)
         {
             try
@@ -230,7 +239,6 @@ namespace RecurVison_API.Controllers
         /// Update an existing subscription plan
         /// </summary>
         [HttpPut("{id:int}")]
-        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<SubscriptionPlanDto>> UpdatePlan(int id, [FromBody] UpdateSubscriptionPlanDto updateDto)
         {
             try
@@ -258,7 +266,6 @@ namespace RecurVison_API.Controllers
         /// Delete a subscription plan
         /// </summary>
         [HttpDelete("{id:int}")]
-        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult> DeletePlan(int id)
         {
             try
@@ -284,7 +291,6 @@ namespace RecurVison_API.Controllers
         /// Activate a subscription plan
         /// </summary>
         [HttpPost("{id:int}/activate")]
-        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult> ActivatePlan(int id)
         {
             try
@@ -300,7 +306,6 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpPost("{id:int}/deactivate")]
-        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult> DeactivatePlan(int id)
         {
             try

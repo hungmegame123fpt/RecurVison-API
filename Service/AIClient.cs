@@ -5,6 +5,7 @@ using BusinessObject.Entities;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json;
 using Repository.Interface;
 using Service.Interface;
@@ -27,16 +28,18 @@ namespace Service
         private readonly HttpClient _httpClient;
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<AIClient> _logger;
+        private readonly IConfiguration _configuration;
         private readonly JsonSerializerOptions _jsonOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true
         };
-        public AIClient(HttpClient httpClient, ILogger<AIClient> logger, IUnitOfWork unitOfWork)
+        public AIClient(HttpClient httpClient, ILogger<AIClient> logger, IUnitOfWork unitOfWork, IConfiguration configuration)
         {
             _httpClient = httpClient;
             _logger = logger;
             _unitOfWork = unitOfWork;
+            _configuration = configuration;
         }
         public async Task<AiCvAnalysisResponse> AnalyzeCvAsync(int Cvid, IFormFile jdFile)
         {
@@ -50,14 +53,21 @@ namespace Service
             var fileStreamContent = new StreamContent(jdFile.OpenReadStream());
             fileStreamContent.Headers.ContentType = new MediaTypeHeaderValue(jdFile.ContentType);
             content.Add(fileStreamContent, "jd_file", jdFile.FileName);
-            var request = new HttpRequestMessage(HttpMethod.Post, "https://recruvision-h8freyfdh3bsb9fs.southeastasia-01.azurewebsites.net/api/v1/cv/process-url")
+            var baseUrl = _configuration["AI:BaseUrl"]?.TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new InvalidOperationException("AI:BaseUrl is not configured.");
+            var checksum = _configuration["AI:Checksum"];
+            if (string.IsNullOrWhiteSpace(checksum))
+                throw new InvalidOperationException("AI:Checksum is not configured.");
+            var language = _configuration["AI:Language"] ?? "vi";
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/v1/cv/process-url")
             {
                 Content = content
             };
 
             // 4. Add headers
-            request.Headers.Add("checksum", "4pI2ZAxB7X8N9sM5R8k_AfF4PLbJnvYsV2gJJei8BjI=");
-            request.Headers.Add("lang", "vi");
+            request.Headers.Add("checksum", checksum);
+            request.Headers.Add("lang", language);
 
             var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
@@ -68,7 +78,11 @@ namespace Service
         }
         public async Task<AiSessionResponse?> StartSessionAsync(AiSessionRequest request)
         {
-            var url = "https://recruvision-h8freyfdh3bsb9fs.southeastasia-01.azurewebsites.net/api/v1/question-composer/start-session-url";
+            var baseUrl = _configuration["AI:BaseUrl"]?.TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new InvalidOperationException("AI:BaseUrl is not configured.");
+            var language = _configuration["AI:Language"] ?? "vi";
+            var url = $"{baseUrl}/api/v1/question-composer/start-session-url";
 
             try
             {
@@ -85,7 +99,7 @@ namespace Service
                     Content = content
                 };
                 httpRequest.Headers.Add("accept", "application/json");
-                httpRequest.Headers.Add("lang", "vi");
+                httpRequest.Headers.Add("lang", language);
 
                 var response = await _httpClient.SendAsync(httpRequest);
 
@@ -113,12 +127,16 @@ namespace Service
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
 
                 // Create the request
-                var httpRequest = new HttpRequestMessage(HttpMethod.Post, "https://recruvision-h8freyfdh3bsb9fs.southeastasia-01.azurewebsites.net/api/v1/question-composer/answer")
+                var baseUrl = _configuration["AI:BaseUrl"]?.TrimEnd('/');
+                if (string.IsNullOrWhiteSpace(baseUrl))
+                    throw new InvalidOperationException("AI:BaseUrl is not configured.");
+                var language = _configuration["AI:Language"] ?? "vi";
+                var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/v1/question-composer/answer")
                 {
                     Content = content
                 };
 
-                httpRequest.Headers.Add("lang", "vi");
+                httpRequest.Headers.Add("lang", language);
                 httpRequest.Headers.Add("accept", "application/json");
 
                 var response = await _httpClient.SendAsync(httpRequest);
@@ -185,13 +203,17 @@ namespace Service
                 }
             };
 
+            var baseUrl = _configuration["AI:BaseUrl"]?.TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new InvalidOperationException("AI:BaseUrl is not configured.");
+            var language = _configuration["AI:Language"] ?? "vi";
             var httpRequest = new HttpRequestMessage(HttpMethod.Post,
-                "https://recruvision-h8freyfdh3bsb9fs.southeastasia-01.azurewebsites.net/api/v1/job-matching/suggest")
+                $"{baseUrl}/api/v1/job-matching/suggest")
             {
                 Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json")
             };
 
-            httpRequest.Headers.Add("lang", "vi");
+            httpRequest.Headers.Add("lang", language);
             httpRequest.Headers.Add("accept", "application/json");
 
             var response = await _httpClient.SendAsync(httpRequest);

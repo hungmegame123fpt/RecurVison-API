@@ -1,6 +1,8 @@
 ﻿using BusinessObject.DTO.UserSubscription;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Repository.Interface;
 using Service.Interface;
 using System.Security.Claims;
 
@@ -8,22 +10,29 @@ namespace RecurVison_API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class UserSubscriptionController : ControllerBase
     {
         private readonly IUserSubscriptionService _service;
         private readonly ILogger<UserSubscriptionController> _logger;
+        private readonly IUnitOfWork _unitOfWork;
 
         public UserSubscriptionController(
             IUserSubscriptionService service,
-            ILogger<UserSubscriptionController> logger)
+            ILogger<UserSubscriptionController> logger,
+            IUnitOfWork unitOfWork)
         {
             _service = service;
             _logger = logger;
+            _unitOfWork = unitOfWork;
         }
 
         [HttpGet("user/{userId}/active")]
         public async Task<ActionResult<UserSubscriptionDto>> GetUserActiveSubscription(int userId)
         {
+            if (!CanAccessUser(userId))
+                return Forbid();
+
             try
             {
                 var subscription = await _service.GetUserActiveSubscriptionAsync(userId);
@@ -42,6 +51,9 @@ namespace RecurVison_API.Controllers
         [HttpGet("user/{userId}/history")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetUserSubscriptionHistory(int userId)
         {
+            if (!CanAccessUser(userId))
+                return Forbid();
+
             try
             {
                 var subscriptions = await _service.GetUserSubscriptionHistoryAsync(userId);
@@ -55,6 +67,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("plan/{planId}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetSubscriptionsByPlan(int planId)
         {
             try
@@ -70,6 +83,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("expired")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetExpiredSubscriptions()
         {
             try
@@ -85,6 +99,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("expiring/{daysFromNow}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetExpiringSubscriptions(int daysFromNow)
         {
             try
@@ -103,6 +118,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("auto-renew")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetAutoRenewSubscriptions()
         {
             try
@@ -118,6 +134,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("order/{orderCode}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<UserSubscriptionDto>> GetSubscriptionByOrderCode(long orderCode)
         {
             try
@@ -138,6 +155,10 @@ namespace RecurVison_API.Controllers
         [HttpPut("{subscriptionId}/cancel")]
         public async Task<ActionResult> CancelSubscription(int subscriptionId)
         {
+            var accessResult = await CheckSubscriptionAccessAsync(subscriptionId);
+            if (accessResult != null)
+                return accessResult;
+
             try
             {
                 var result = await _service.CancelSubscriptionAsync(subscriptionId);
@@ -156,6 +177,10 @@ namespace RecurVison_API.Controllers
         [HttpPut("{subscriptionId}/renew")]
         public async Task<ActionResult> RenewSubscription(int subscriptionId, [FromBody] RenewSubscriptionRequest request)
         {
+            var accessResult = await CheckSubscriptionAccessAsync(subscriptionId);
+            if (accessResult != null)
+                return accessResult;
+
             try
             {
                 if (request.NewEndDate <= DateTime.UtcNow)
@@ -175,6 +200,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("status/{status}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetSubscriptionsByStatus(string status)
         {
             try
@@ -193,6 +219,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("date-range")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<List<UserSubscriptionDto>>> GetSubscriptionsByDateRange(
             [FromQuery] DateTime startDate,
             [FromQuery] DateTime endDate)
@@ -213,6 +240,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("revenue/total")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<decimal>> GetTotalRevenue()
         {
             try
@@ -228,6 +256,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("revenue/plan/{planId}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<decimal>> GetRevenueByPlan(int planId)
         {
             try
@@ -243,6 +272,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("count/active")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<int>> GetActiveSubscriptionCount()
         {
             try
@@ -258,6 +288,7 @@ namespace RecurVison_API.Controllers
         }
 
         [HttpGet("stats/status")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<Dictionary<string, int>>> GetSubscriptionStatsByStatus()
         {
             try
@@ -275,6 +306,10 @@ namespace RecurVison_API.Controllers
         [HttpGet("{subscriptionId}/details")]
         public async Task<ActionResult<UserSubscriptionDto>> GetSubscriptionWithDetails(int subscriptionId)
         {
+            var accessResult = await CheckSubscriptionAccessAsync(subscriptionId);
+            if (accessResult != null)
+                return accessResult;
+
             try
             {
                 var subscription = await _service.GetSubscriptionWithDetailsAsync(subscriptionId);
@@ -290,6 +325,7 @@ namespace RecurVison_API.Controllers
             }
         }
         [HttpGet("analytics/premium-rate")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetPremiumRate()
         {
             var result = await _service.GetPremiumRateStatsAsync();
@@ -305,6 +341,25 @@ namespace RecurVison_API.Controllers
             if (quota == null) return NotFound("No active subscription found.");
 
             return Ok(quota);
+        }
+
+        private bool CanAccessUser(int userId)
+        {
+            return User.IsInRole("Admin") ||
+                (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId) &&
+                 currentUserId == userId);
+        }
+
+        private async Task<ActionResult?> CheckSubscriptionAccessAsync(int subscriptionId)
+        {
+            var subscription = await _unitOfWork.UserSubscriptionRepository.GetByIdAsync(subscriptionId);
+            if (subscription == null)
+                return NotFound();
+
+            if (User.IsInRole("Admin") || CanAccessUser(subscription.UserId ?? 0))
+                return null;
+
+            return Forbid();
         }
     }
 }

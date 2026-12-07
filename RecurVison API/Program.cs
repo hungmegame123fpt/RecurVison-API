@@ -68,14 +68,13 @@ namespace RecurVison_API
                     options.LogoutPath = "/Auth/logout";                  
                     options.ExpireTimeSpan = TimeSpan.FromDays(7);
                     options.SlidingExpiration = true;
-                    //For production
-                    //options.Cookie.HttpOnly = true;
-                    //options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-                    //options.Cookie.SameSite = SameSiteMode.Strict;
-                    //For testing
-                    options.Cookie.HttpOnly = false;
-                    options.Cookie.SameSite = SameSiteMode.None; 
-                    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                    options.Cookie.HttpOnly = true;
+                    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+                        ? CookieSecurePolicy.SameAsRequest
+                        : CookieSecurePolicy.Always;
+                    options.Cookie.SameSite = builder.Environment.IsDevelopment()
+                        ? SameSiteMode.Lax
+                        : SameSiteMode.None;
                 })
                 .AddGoogle(options =>
                 {
@@ -105,11 +104,20 @@ namespace RecurVison_API
             builder.Services.AddAuthorization();
             builder.Services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", policy =>
+                options.AddPolicy("FrontendPolicy", policy =>
                 {
-                    policy.WithOrigins("http://localhost:3000", "https://recruvision.io.vn") // Adjust for your frontend
-                          .AllowAnyHeader()
-                          .AllowAnyMethod()
+                    var configuredOrigins = builder.Configuration
+                        .GetSection("Cors:AllowedOrigins")
+                        .Get<string[]>() ?? Array.Empty<string>();
+
+                    if (configuredOrigins.Length == 0 && builder.Environment.IsDevelopment())
+                    {
+                        configuredOrigins = new[] { "http://localhost:3000" };
+                    }
+
+                    policy.WithOrigins(configuredOrigins)
+                          .WithHeaders("Content-Type", "Accept", "Authorization", "X-Requested-With")
+                          .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                           .AllowCredentials();
                 });
             });
@@ -122,7 +130,7 @@ namespace RecurVison_API
             builder.Services.AddScoped<IOTPService, OtpService>();
             builder.Services.AddScoped<IEmailService, EmailService>();
             builder.Services.AddScoped<IFileStorageService, FileStorageService>();
-            builder.Services.AddScoped<IDocumentParserService, DocumentParserService>();
+            builder.Services.AddScoped<Service.Interface.IDocumentParserService, DocumentParserService>();
             builder.Services.AddScoped<ICVRepository, CVRepository>();
             builder.Services.AddScoped<ICVService, CVService>();
             builder.Services.AddScoped<ISubscriptionPaymentService, SubscriptionPaymentService>();
@@ -151,13 +159,8 @@ namespace RecurVison_API
             builder.Services.AddHttpContextAccessor();
             var app = builder.Build();
 
-            if (app.Environment.IsDevelopment())
-            {
-                app.UseSwagger();
-                app.UseSwaggerUI();
-            }
-            // Configure the HTTP request pipeline.
-            if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
+            // Swagger is exposed only outside production.
+            if (!app.Environment.IsProduction())
             {
                 app.UseSwagger();
                 app.UseSwaggerUI(c =>
@@ -166,7 +169,7 @@ namespace RecurVison_API
                     c.RoutePrefix = string.Empty; // So Swagger UI loads at root
                 });
             }
-            app.UseCors("AllowAll");
+            app.UseCors("FrontendPolicy");
             app.UseHttpsRedirection();
             app.UseAuthentication();
             app.UseAuthorization();

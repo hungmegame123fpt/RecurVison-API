@@ -1,5 +1,6 @@
 ﻿using BusinessObject.DTO;
 using BusinessObject.DTO.User;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Repository.Interface;
@@ -10,6 +11,7 @@ namespace RecurVison_API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class AdminStatisticsController : ControllerBase
     {
         private readonly IAdminStatisticsService _statisticsService;

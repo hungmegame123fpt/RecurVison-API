@@ -21,6 +21,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using IDocumentParserService = Service.Interface.IDocumentParserService;
 namespace Service
 {
     public class CVService : ICVService
